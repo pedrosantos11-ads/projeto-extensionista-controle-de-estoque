@@ -3,8 +3,8 @@
 Sistema de controle de estoque e vendas desenvolvido em C++17 com a biblioteca
 [FTXUI](https://github.com/ArthurSonzogni/FTXUI).
 
-O sistema possui interface de terminal, persistência dos dados em arquivos de
-texto e módulos separados para facilitar a manutenção e a evolução do projeto.
+O sistema possui interface de terminal, persistência dos dados em SQLite e
+módulos separados para facilitar a manutenção e a evolução do projeto.
 
 ## Funcionalidades
 
@@ -156,28 +156,46 @@ cmake --build build
 ./build/sistema
 ```
 
-## Arquivos de dados
+## Banco de dados
 
-Os dados são salvos na mesma pasta em que o programa é executado:
+Os dados são salvos em `estoque.db`, na mesma pasta em que o programa é executado.
+Não há migração nem leitura dos antigos arquivos `estoque.txt` e
+`vendas_semana.txt`.
 
-- `estoque.txt`: IDs, itens, categorias, quantidades e observações;
-- `vendas_semana.txt`: ID do produto, item vendido, quantidade e cliente.
+O banco contém duas tabelas principais:
 
-O formato atual de `estoque.txt` é:
+- `itens`: ID, nome, categoria, quantidade e observação;
+- `vendas`: ID da venda, ID e nome do produto, quantidade e cliente.
 
-```text
-id|nome|categoria|quantidade|observação
+Todas as alterações são realizadas em transações SQLite.
+
+## Backup no Google Drive
+
+O menu principal permite conectar uma conta Google, enviar e restaurar o
+arquivo `estoque.db`. Na primeira conexão, o sistema abre o navegador para o
+usuário autorizar o acesso ao escopo `drive.file`. A autorização é armazenada no
+cofre de credenciais do sistema operacional (Secret Service no Linux ou
+Gerenciador de Credenciais do Windows).
+
+O projeto precisa ser compilado com um Client ID OAuth do tipo
+**Aplicativo para computador**, criado pelo desenvolvedor no Google Cloud
+Console. Esse Client ID é configurado uma vez na compilação; cada usuário
+autoriza a própria conta, sem compartilhar senhas ou tokens.
+
+No Linux, instale `secret-tool` e disponibilize um serviço de cofre de
+credenciais compatível com Secret Service. No Windows, o sistema usa o
+Gerenciador de Credenciais. O `curl` deve estar instalado e acessível pelo
+`PATH` nos dois sistemas.
+
+Para configurar o Client ID ao compilar:
+
+```bash
+cmake -S . -B build -DGOOGLE_DRIVE_CLIENT_ID="seu-client-id"
+cmake --build build
 ```
 
-O sistema também lê o formato antigo `nome|quantidade|observação` e atribui IDs
-automaticamente durante o carregamento.
-
-O formato antigo de `vendas_semana.txt` (`item|quantidade|cliente`) continua
-sendo aceito. Novas gravações usam o formato:
-
-```text
-id_produto|item|quantidade|cliente
-```
+O envio cria ou atualiza um arquivo chamado `estoque.db` no Drive da conta
+autorizada. A restauração exige confirmação porque substitui o banco local.
 
 Uma venda só é registrada quando a quantidade solicitada está disponível no
 estoque. Ao editar uma venda, a quantidade anterior retorna ao estoque antes

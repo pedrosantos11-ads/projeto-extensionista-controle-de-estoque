@@ -29,7 +29,11 @@ int main() {
     }
 
     while (true) {
-        const vector<string> opcoes = {"Painel Principal", "Estoque", "Vendas", "Salvar Estoque", "Sair"};
+        const vector<string> opcoes = {
+            "Painel Principal", "Estoque", "Vendas", "Salvar Estoque",
+            "Conectar Google Drive", "Enviar Backup ao Google Drive",
+            "Restaurar Backup do Google Drive", "Sair"
+        };
         int selecionado = 0;
         auto menu = Menu(&opcoes, &selecionado);
         auto tela = ScreenInteractive::Fullscreen();
@@ -45,7 +49,7 @@ int main() {
         });
         int acao = -1;
         renderer = CatchEvent(renderer, [&](Event event) {
-            if (event == Event::Escape) { acao = 4; tela.Exit(); return true; }
+            if (event == Event::Escape) { acao = static_cast<int>(opcoes.size()) - 1; tela.Exit(); return true; }
             if (event == Event::Return) { acao = selecionado; tela.Exit(); return true; }
             return false;
         });
@@ -73,6 +77,44 @@ int main() {
                 break;
 
             case 4:
+                {
+                    string erro;
+                    if (sistema.conectarGoogleDrive(erro)) {
+                        mensagem("Google Drive conectado",
+                                 "A autorização foi salva no cofre de credenciais deste computador.");
+                    } else {
+                        mensagem("Erro ao conectar", erro, true);
+                    }
+                }
+                break;
+
+            case 5:
+                {
+                    string erro;
+                    if (sistema.enviarBackupGoogleDrive(erro)) {
+                        mensagem("Backup enviado", "O banco SQLite foi enviado ao Google Drive.");
+                    } else {
+                        mensagem("Erro no backup", erro, true);
+                    }
+                }
+                break;
+
+            case 6:
+                {
+                    if (!confirmarAcao("Restaurar backup",
+                                       "Isso substituirá o banco SQLite local pelo backup do Google Drive.")) {
+                        break;
+                    }
+                    string erro;
+                    if (sistema.restaurarBackupGoogleDrive(erro)) {
+                        mensagem("Backup restaurado", "Os dados locais foram substituídos pelo backup.");
+                    } else {
+                        mensagem("Erro ao restaurar", erro, true);
+                    }
+                }
+                break;
+
+            case 7:
                 sistema.salvarTudo();
                 cout << "\nSistema encerrado pelo usuário.\n";
                 return 0;

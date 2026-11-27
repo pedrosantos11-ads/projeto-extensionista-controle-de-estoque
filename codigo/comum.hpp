@@ -17,8 +17,7 @@ using namespace std;
 
 namespace config {
 constexpr int LIMITE_ESTOQUE_BAIXO = 10;
-const string ARQ_ESTOQUE = "estoque.txt";
-const string ARQ_VENDAS = "vendas_semana.txt";
+const string ARQ_SQLITE = "estoque.db";
 }
 
 struct ItemEstoque {

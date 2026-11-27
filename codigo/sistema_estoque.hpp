@@ -1,6 +1,7 @@
 #pragma once
 
 #include "repositorio.hpp"
+#include "google_drive.hpp"
 
 class SistemaEstoque {
 public:
@@ -26,14 +27,51 @@ public:
         return true;
     }
 
-    bool salvarTudo() const {
-        const bool estoqueOk = repositorio.salvarEstoque(estoque);
-        const bool vendasOk = repositorio.salvarVendas(vendas);
-        return estoqueOk && vendasOk;
+    bool salvarTudo() {
+        return repositorio.salvarTudo(estoque, vendas);
     }
 
-    bool salvarApenasEstoque() const {
+    bool salvarApenasEstoque() {
         return repositorio.salvarEstoque(estoque);
+    }
+
+    bool conectarGoogleDrive(string& erro) {
+        GoogleDrive drive;
+        return drive.conectar(erro);
+    }
+
+    bool enviarBackupGoogleDrive(string& erro) {
+        const string copia = "estoque-sync.db";
+        remove(copia.c_str());
+        if (!repositorio.criarCopiaSegura(copia)) {
+            erro = "Não foi possível criar uma cópia segura do banco.";
+            return false;
+        }
+        GoogleDrive drive;
+        const bool enviado = drive.enviarArquivo(copia, erro);
+        remove(copia.c_str());
+        return enviado;
+    }
+
+    bool restaurarBackupGoogleDrive(string& erro) {
+        const string copia = "estoque-download.db";
+        remove(copia.c_str());
+        GoogleDrive drive;
+        if (!drive.baixarArquivo(copia, erro)) {
+            remove(copia.c_str());
+            return false;
+        }
+        if (!repositorio.restaurarCopia(copia)) {
+            remove(copia.c_str());
+            erro = "O backup baixado não pôde substituir o banco local.";
+            return false;
+        }
+        remove(copia.c_str());
+        if (!carregarTudo()) {
+            erro = "O banco restaurado não pôde ser carregado.";
+            return false;
+        }
+        return true;
     }
 
     int encontrarItem(const string& nome) const {
