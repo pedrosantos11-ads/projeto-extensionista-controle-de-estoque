@@ -54,6 +54,7 @@ public:
     }
 
     bool restaurarBackupGoogleDrive(string& erro) {
+        erro.clear();
         const string copia = "estoque-download.db";
         remove(copia.c_str());
         GoogleDrive drive;
@@ -61,9 +62,11 @@ public:
             remove(copia.c_str());
             return false;
         }
-        if (!repositorio.restaurarCopia(copia)) {
+        if (!repositorio.restaurarCopia(copia, &erro)) {
             remove(copia.c_str());
-            erro = "O backup baixado não pôde substituir o banco local.";
+            if (erro.empty()) {
+                erro = "O backup baixado não pôde substituir o banco local.";
+            }
             return false;
         }
         remove(copia.c_str());
@@ -98,11 +101,15 @@ public:
         if (quantidade < 0) { erro = "A quantidade não pode ser negativa."; return false; }
         if (encontrarItemPorId(id) >= 0) { erro = "Já existe um item com esse ID."; return false; }
 
+        const auto estoqueAnterior = estoque;
         estoque.push_back({id, nomeLimpo, aparar(categoria), quantidade, aparar(observacao)});
         sort(estoque.begin(), estoque.end(), [](const auto& a, const auto& b) {
             return a.id < b.id;
         });
-        return repositorio.salvarEstoque(estoque) ? true : (erro = "Não foi possível gravar o estoque.", false);
+        if (repositorio.salvarEstoque(estoque)) return true;
+        estoque = estoqueAnterior;
+        erro = "Não foi possível gravar o estoque.";
+        return false;
     }
 
     bool editarItem(size_t indice, const string& categoria, int quantidade,
@@ -110,10 +117,14 @@ public:
         if (indice >= estoque.size()) { erro = "Item inválido."; return false; }
         if (aparar(categoria).empty()) { erro = "Informe a categoria do item."; return false; }
         if (quantidade < 0) { erro = "A quantidade não pode ser negativa."; return false; }
+        const ItemEstoque anterior = estoque[indice];
         estoque[indice].quantidade = quantidade;
         estoque[indice].categoria = aparar(categoria);
         estoque[indice].observacao = aparar(observacao);
-        return repositorio.salvarEstoque(estoque) ? true : (erro = "Não foi possível gravar o estoque.", false);
+        if (repositorio.salvarEstoque(estoque)) return true;
+        estoque[indice] = anterior;
+        erro = "Não foi possível gravar o estoque.";
+        return false;
     }
 
     bool removerItem(size_t indice, string& nomeRemovido, string& erro) {
@@ -159,8 +170,6 @@ public:
         if (!salvarTudo()) {
             estoque = estoqueAnterior;
             vendas = vendasAnteriores;
-            repositorio.salvarEstoque(estoque);
-            repositorio.salvarVendas(vendas);
             erro = "Não foi possível salvar a venda e o estoque.";
             return false;
         }
@@ -180,6 +189,11 @@ public:
         const auto estoqueAnterior = estoque;
         const auto vendasAnteriores = vendas;
         ItemEstoque& item = estoque[static_cast<size_t>(indiceProduto)];
+        if (vendas[indice].quantidade >
+            numeric_limits<int>::max() - item.quantidade) {
+            erro = "A quantidade do estoque excede o limite permitido.";
+            return false;
+        }
         item.quantidade += vendas[indice].quantidade;
         if (quantidade > item.quantidade) {
             estoque = estoqueAnterior;
@@ -193,8 +207,6 @@ public:
         if (!salvarTudo()) {
             estoque = estoqueAnterior;
             vendas = vendasAnteriores;
-            repositorio.salvarEstoque(estoque);
-            repositorio.salvarVendas(vendas);
             erro = "Não foi possível salvar a edição da venda e do estoque.";
             return false;
         }
@@ -212,13 +224,17 @@ public:
 
         const auto estoqueAnterior = estoque;
         const auto vendasAnteriores = vendas;
+        if (vendas[indice].quantidade >
+            numeric_limits<int>::max() -
+                estoque[static_cast<size_t>(indiceProduto)].quantidade) {
+            erro = "A quantidade do estoque excede o limite permitido.";
+            return false;
+        }
         estoque[static_cast<size_t>(indiceProduto)].quantidade += vendas[indice].quantidade;
         vendas.erase(vendas.begin() + static_cast<ptrdiff_t>(indice));
         if (!salvarTudo()) {
             estoque = estoqueAnterior;
             vendas = vendasAnteriores;
-            repositorio.salvarEstoque(estoque);
-            repositorio.salvarVendas(vendas);
             erro = "Não foi possível remover a venda e atualizar o estoque.";
             return false;
         }
@@ -228,16 +244,32 @@ public:
     bool renomearCliente(const string& antigo, const string& novo, string& erro) {
         const string novoLimpo = aparar(novo);
         if (novoLimpo.empty()) { erro = "Informe um nome válido."; return false; }
+        const auto vendasAnteriores = vendas;
         for (auto& venda : vendas) if (venda.cliente == antigo) venda.cliente = novoLimpo;
-        return repositorio.salvarVendas(vendas) ? true : (erro = "Não foi possível gravar as vendas.", false);
+        if (repositorio.salvarVendas(vendas)) return true;
+        vendas = vendasAnteriores;
+        erro = "Não foi possível gravar as vendas.";
+        return false;
     }
 
     vector<ItemRanking> rankingItens() const {
-        unordered_map<string, int> totais;
-        for (const auto& venda : vendas) totais[venda.item] += venda.quantidade;
+        unordered_map<string, ItemRanking> totais;
+        for (const auto& venda : vendas) {
+            const string chave =
+                venda.produtoId > 0
+                    ? "id:" + to_string(venda.produtoId)
+                    : "nome:" + venda.item;
+            auto& item = totais[chave];
+            item.produtoId = venda.produtoId;
+            item.nome = venda.item;
+            item.totalVendido += venda.quantidade;
+        }
         vector<ItemRanking> ranking;
         ranking.reserve(totais.size());
-        for (const auto& [nome, total] : totais) ranking.push_back({nome, total});
+        for (const auto& [chave, item] : totais) {
+            (void)chave;
+            ranking.push_back(item);
+        }
         sort(ranking.begin(), ranking.end(), [](const auto& a, const auto& b) {
             return a.totalVendido > b.totalVendido;
         });
@@ -245,7 +277,7 @@ public:
     }
 
     vector<ClienteRanking> rankingClientes() const {
-        unordered_map<string, int> totais;
+        unordered_map<string, long long> totais;
         for (const auto& venda : vendas) totais[venda.cliente] += venda.quantidade;
         vector<ClienteRanking> ranking;
         ranking.reserve(totais.size());
@@ -262,8 +294,8 @@ public:
         }));
     }
 
-    int totalUnidades() const {
-        int total = 0;
+    long long totalUnidades() const {
+        long long total = 0;
         for (const auto& item : estoque) total += item.quantidade;
         return total;
     }

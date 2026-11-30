@@ -18,7 +18,8 @@ módulos separados para facilitar a manutenção e a evolução do projeto.
 - Tabela de clientes por quantidade comprada.
 - Renomeação de clientes.
 - Painel com resumo do estoque e das vendas.
-- Salvamento dos dados em arquivos locais.
+- Persistência local em banco SQLite.
+- Backup e restauração no Google Drive.
 
 ## Estrutura do projeto
 
@@ -26,6 +27,8 @@ módulos separados para facilitar a manutenção e a evolução do projeto.
 .
 ├── codigo/
 │   ├── comum.hpp
+│   ├── google_drive.cpp
+│   ├── google_drive.hpp
 │   ├── repositorio.hpp
 │   ├── sistema_estoque.hpp
 │   ├── telas_estoque.cpp
@@ -37,8 +40,8 @@ módulos separados para facilitar a manutenção e a evolução do projeto.
 │   ├── util.cpp
 │   ├── util.hpp
 │   └── main.cpp
-├── estoque.txt
-├── vendas_semana.txt
+├── estoque.txt                 # dados antigos, preservados após a migração
+├── vendas_semana.txt           # dados antigos, preservados após a migração
 ├── CMakeLists.txt
 └── README.md
 ```
@@ -46,8 +49,8 @@ módulos separados para facilitar a manutenção e a evolução do projeto.
 ### `comum.hpp`
 
 Centraliza os tipos compartilhados pelo sistema, como `ItemEstoque`, `Venda`,
-`ClienteRanking` e `ItemRanking`, além das configurações dos arquivos de dados e
-do limite de estoque baixo.
+`ClienteRanking` e `ItemRanking`, além do limite de estoque baixo e do caminho
+do banco local.
 
 Cada `ItemEstoque` possui ID, nome, categoria, quantidade e observação.
 
@@ -62,12 +65,7 @@ Contêm funções auxiliares utilizadas por vários módulos:
 
 ### `repositorio.hpp`
 
-Implementa a persistência dos dados. O módulo carrega e salva o estoque e as
-vendas nos arquivos `estoque.txt` e `vendas_semana.txt`.
-
-O carregamento continua aceitando o formato antigo do estoque
-(`nome|quantidade|observação`). Depois que o sistema salvar os dados, o formato
-passa a ser `id|nome|categoria|quantidade|observação`.
+Implementa a persistência do estoque e das vendas no banco SQLite.
 
 ### `sistema_estoque.hpp`
 
@@ -116,21 +114,20 @@ variáveis ou o comportamento do sistema:
 
 1. Os tipos e configurações foram centralizados em `comum.hpp`.
 2. As funções auxiliares foram movidas para `util.cpp`.
-3. A leitura e gravação dos arquivos ficaram em `repositorio.hpp`.
+3. A persistência SQLite ficou em `repositorio.hpp`.
 4. As regras de negócio ficaram em `sistema_estoque.hpp`.
 5. Os componentes reutilizáveis da interface ficaram em `ui.cpp`.
 6. As telas foram divididas entre estoque e vendas.
-7. O fluxo principal permaneceu em `main.cpp`.
-
-Após a separação, o projeto foi recompilado e comparado com a implementação
-original. Os arquivos de dados foram mantidos idênticos.
+7. O backup OAuth ficou em `google_drive.cpp`.
+8. O fluxo principal permaneceu em `main.cpp`.
 
 ## Requisitos
 
 - CMake 3.16 ou superior;
 - compilador compatível com C++17;
 - Git;
-- conexão com a internet na primeira configuração, para baixar o FTXUI.
+- OpenSSL (componente Crypto);
+- conexão com a internet na primeira configuração, para baixar FTXUI e SQLite.
 
 ## Compilação e execução
 
@@ -159,8 +156,11 @@ cmake --build build
 ## Banco de dados
 
 Os dados são salvos em `estoque.db`, na mesma pasta em que o programa é executado.
-Não há migração nem leitura dos antigos arquivos `estoque.txt` e
-`vendas_semana.txt`.
+Na primeira inicialização, se ainda não houver tabelas do sistema no banco,
+os arquivos antigos `estoque.txt` e `vendas_semana.txt` são importados uma vez.
+Os arquivos originais são preservados. Se uma venda antiga não puder ser
+associada a um item existente, a migração falha sem apagar os arquivos, para
+que os dados possam ser corrigidos antes de tentar novamente.
 
 O banco contém duas tabelas principais:
 

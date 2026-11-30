@@ -25,7 +25,11 @@ void dashboard(SistemaEstoque& sistema) {
 int main() {
     SistemaEstoque sistema;
     if (!sistema.carregarTudo()) {
-        mensagem("Aviso", "Alguns arquivos de dados não puderam ser lidos. Os registros válidos foram carregados.", true);
+        mensagem("Erro ao carregar dados",
+                 "Não foi possível carregar o banco ou migrar os arquivos antigos. "
+                 "Os arquivos estoque.txt e vendas_semana.txt foram preservados.",
+                 true);
+        return 1;
     }
 
     while (true) {
@@ -107,7 +111,13 @@ int main() {
                     }
                     string erro;
                     if (sistema.restaurarBackupGoogleDrive(erro)) {
-                        mensagem("Backup restaurado", "Os dados locais foram substituídos pelo backup.");
+                        const string titulo =
+                            erro.empty() ? "Backup restaurado"
+                                         : "Backup restaurado com aviso";
+                        string texto =
+                            "Os dados locais foram substituídos pelo backup.";
+                        if (!erro.empty()) texto += "\n" + erro;
+                        mensagem(titulo, texto);
                     } else {
                         mensagem("Erro ao restaurar", erro, true);
                     }
@@ -115,7 +125,12 @@ int main() {
                 break;
 
             case 7:
-                sistema.salvarTudo();
+                if (!sistema.salvarTudo()) {
+                    mensagem("Erro ao salvar",
+                             "Não foi possível salvar os dados antes de encerrar.",
+                             true);
+                    return 1;
+                }
                 cout << "\nSistema encerrado pelo usuário.\n";
                 return 0;
 

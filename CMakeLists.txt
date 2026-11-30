@@ -63,12 +63,15 @@ enable_testing()
 
 add_executable(repositorio_teste
         codigo/util.cpp
+        codigo/google_drive.cpp
         tests/repositorio_test.cpp
 )
 target_compile_features(repositorio_teste PRIVATE cxx_std_17)
 target_include_directories(repositorio_teste PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/codigo")
-target_link_libraries(repositorio_teste PRIVATE sqlite3)
-if(NOT WIN32)
+target_link_libraries(repositorio_teste PRIVATE sqlite3 OpenSSL::Crypto)
+if(WIN32)
+    target_link_libraries(repositorio_teste PRIVATE shell32 advapi32 ws2_32)
+else()
     target_link_libraries(repositorio_teste PRIVATE pthread dl m)
 endif()
 
