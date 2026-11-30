@@ -3,8 +3,8 @@
 Sistema de controle de estoque e vendas desenvolvido em C++17 com a biblioteca
 [FTXUI](https://github.com/ArthurSonzogni/FTXUI).
 
-O sistema possui interface de terminal, persistência dos dados em arquivos de
-texto e módulos separados para facilitar a manutenção e a evolução do projeto.
+O sistema possui interface de terminal, persistência dos dados em SQLite e
+módulos separados para facilitar a manutenção e a evolução do projeto.
 
 ## Funcionalidades
 
@@ -18,7 +18,8 @@ texto e módulos separados para facilitar a manutenção e a evolução do proje
 - Tabela de clientes por quantidade comprada.
 - Renomeação de clientes.
 - Painel com resumo do estoque e das vendas.
-- Salvamento dos dados em arquivos locais.
+- Persistência local em banco SQLite.
+- Backup e restauração no Google Drive.
 
 ## Estrutura do projeto
 
@@ -26,6 +27,8 @@ texto e módulos separados para facilitar a manutenção e a evolução do proje
 .
 ├── codigo/
 │   ├── comum.hpp
+│   ├── google_drive.cpp
+│   ├── google_drive.hpp
 │   ├── repositorio.hpp
 │   ├── sistema_estoque.hpp
 │   ├── telas_estoque.cpp
@@ -37,8 +40,8 @@ texto e módulos separados para facilitar a manutenção e a evolução do proje
 │   ├── util.cpp
 │   ├── util.hpp
 │   └── main.cpp
-├── estoque.txt
-├── vendas_semana.txt
+├── estoque.txt                 # dados antigos, preservados após a migração
+├── vendas_semana.txt           # dados antigos, preservados após a migração
 ├── CMakeLists.txt
 └── README.md
 ```
@@ -46,8 +49,8 @@ texto e módulos separados para facilitar a manutenção e a evolução do proje
 ### `comum.hpp`
 
 Centraliza os tipos compartilhados pelo sistema, como `ItemEstoque`, `Venda`,
-`ClienteRanking` e `ItemRanking`, além das configurações dos arquivos de dados e
-do limite de estoque baixo.
+`ClienteRanking` e `ItemRanking`, além do limite de estoque baixo e do caminho
+do banco local.
 
 Cada `ItemEstoque` possui ID, nome, categoria, quantidade e observação.
 
@@ -62,12 +65,7 @@ Contêm funções auxiliares utilizadas por vários módulos:
 
 ### `repositorio.hpp`
 
-Implementa a persistência dos dados. O módulo carrega e salva o estoque e as
-vendas nos arquivos `estoque.txt` e `vendas_semana.txt`.
-
-O carregamento continua aceitando o formato antigo do estoque
-(`nome|quantidade|observação`). Depois que o sistema salvar os dados, o formato
-passa a ser `id|nome|categoria|quantidade|observação`.
+Implementa a persistência do estoque e das vendas no banco SQLite.
 
 ### `sistema_estoque.hpp`
 
@@ -116,21 +114,20 @@ variáveis ou o comportamento do sistema:
 
 1. Os tipos e configurações foram centralizados em `comum.hpp`.
 2. As funções auxiliares foram movidas para `util.cpp`.
-3. A leitura e gravação dos arquivos ficaram em `repositorio.hpp`.
+3. A persistência SQLite ficou em `repositorio.hpp`.
 4. As regras de negócio ficaram em `sistema_estoque.hpp`.
 5. Os componentes reutilizáveis da interface ficaram em `ui.cpp`.
 6. As telas foram divididas entre estoque e vendas.
-7. O fluxo principal permaneceu em `main.cpp`.
-
-Após a separação, o projeto foi recompilado e comparado com a implementação
-original. Os arquivos de dados foram mantidos idênticos.
+7. O backup OAuth ficou em `google_drive.cpp`.
+8. O fluxo principal permaneceu em `main.cpp`.
 
 ## Requisitos
 
 - CMake 3.16 ou superior;
 - compilador compatível com C++17;
 - Git;
-- conexão com a internet na primeira configuração, para baixar o FTXUI.
+- OpenSSL (componente Crypto);
+- conexão com a internet na primeira configuração, para baixar FTXUI e SQLite.
 
 ## Compilação e execução
 
@@ -156,28 +153,49 @@ cmake --build build
 ./build/sistema
 ```
 
-## Arquivos de dados
+## Banco de dados
 
-Os dados são salvos na mesma pasta em que o programa é executado:
+Os dados são salvos em `estoque.db`, na mesma pasta em que o programa é executado.
+Na primeira inicialização, se ainda não houver tabelas do sistema no banco,
+os arquivos antigos `estoque.txt` e `vendas_semana.txt` são importados uma vez.
+Os arquivos originais são preservados. Se uma venda antiga não puder ser
+associada a um item existente, a migração falha sem apagar os arquivos, para
+que os dados possam ser corrigidos antes de tentar novamente.
 
-- `estoque.txt`: IDs, itens, categorias, quantidades e observações;
-- `vendas_semana.txt`: ID do produto, item vendido, quantidade e cliente.
+O banco contém duas tabelas principais:
 
-O formato atual de `estoque.txt` é:
+- `itens`: ID, nome, categoria, quantidade e observação;
+- `vendas`: ID da venda, ID e nome do produto, quantidade e cliente.
 
-```text
-id|nome|categoria|quantidade|observação
+Todas as alterações são realizadas em transações SQLite.
+
+## Backup no Google Drive
+
+O menu principal permite conectar uma conta Google, enviar e restaurar o
+arquivo `estoque.db`. Na primeira conexão, o sistema abre o navegador para o
+usuário autorizar o acesso ao escopo `drive.file`. A autorização é armazenada no
+cofre de credenciais do sistema operacional (Secret Service no Linux ou
+Gerenciador de Credenciais do Windows).
+
+O projeto precisa ser compilado com um Client ID OAuth do tipo
+**Aplicativo para computador**, criado pelo desenvolvedor no Google Cloud
+Console. Esse Client ID é configurado uma vez na compilação; cada usuário
+autoriza a própria conta, sem compartilhar senhas ou tokens.
+
+No Linux, instale `secret-tool` e disponibilize um serviço de cofre de
+credenciais compatível com Secret Service. No Windows, o sistema usa o
+Gerenciador de Credenciais. O `curl` deve estar instalado e acessível pelo
+`PATH` nos dois sistemas.
+
+Para configurar o Client ID ao compilar:
+
+```bash
+cmake -S . -B build -DGOOGLE_DRIVE_CLIENT_ID="seu-client-id"
+cmake --build build
 ```
 
-O sistema também lê o formato antigo `nome|quantidade|observação` e atribui IDs
-automaticamente durante o carregamento.
-
-O formato antigo de `vendas_semana.txt` (`item|quantidade|cliente`) continua
-sendo aceito. Novas gravações usam o formato:
-
-```text
-id_produto|item|quantidade|cliente
-```
+O envio cria ou atualiza um arquivo chamado `estoque.db` no Drive da conta
+autorizada. A restauração exige confirmação porque substitui o banco local.
 
 Uma venda só é registrada quando a quantidade solicitada está disponível no
 estoque. Ao editar uma venda, a quantidade anterior retorna ao estoque antes

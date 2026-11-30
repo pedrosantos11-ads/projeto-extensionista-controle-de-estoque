@@ -114,7 +114,14 @@ void mostrarRankingItens(SistemaEstoque& sistema) {
     const auto ranking = sistema.rankingItens();
     if (ranking.empty()) { mensagem("Ranking vazio", "Ainda não existem vendas para calcular o ranking."); return; }
     vector<string> linhas;
-    for (size_t i = 0; i < ranking.size(); ++i) linhas.push_back(to_string(i + 1) + "º  " + ranking[i].nome + " | Total vendido: " + to_string(ranking[i].totalVendido));
+    for (size_t i = 0; i < ranking.size(); ++i) {
+        const string id = ranking[i].produtoId > 0
+                              ? "ID: " + to_string(ranking[i].produtoId) + " | "
+                              : "";
+        linhas.push_back(to_string(i + 1) + "º  " + id + ranking[i].nome +
+                         " | Total vendido: " +
+                         to_string(ranking[i].totalVendido));
+    }
     int selecionado = 0;
     auto menu = Menu(&linhas, &selecionado);
     executarTela("RANKING DE VENDAS", menu);
