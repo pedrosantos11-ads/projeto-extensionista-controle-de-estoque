@@ -34,9 +34,13 @@ using namespace std;
 #ifndef GOOGLE_DRIVE_CLIENT_ID
 #define GOOGLE_DRIVE_CLIENT_ID ""
 #endif
+#ifndef GOOGLE_DRIVE_CLIENT_SECRET
+#define GOOGLE_DRIVE_CLIENT_SECRET ""
+#endif
 
 namespace {
 const string clientId = GOOGLE_DRIVE_CLIENT_ID;
+const string clientSecret = GOOGLE_DRIVE_CLIENT_SECRET;
 const string scope = "https://www.googleapis.com/auth/drive.file";
 
 string valorCurl(const string& valor) {
@@ -163,7 +167,9 @@ string uriCallback(const string& requisicao) {
     const string caminho = linha.substr(inicioPath + 1,
                                         fimPath - inicioPath - 1);
     if (caminho.empty() || caminho[0] != '/') return "";
-    return caminho.substr(1);
+    const size_t inicioConsulta = caminho.find('?');
+    if (inicioConsulta == string::npos) return "";
+    return caminho.substr(inicioConsulta + 1);
 }
 
 #ifdef _WIN32
@@ -524,7 +530,8 @@ bool executarCurl(const string& configuracao, string& saida, string& erro) {
     inicializacao.hStdOutput = saidaFilho;
     inicializacao.hStdError = saidaFilho;
     PROCESS_INFORMATION processo{};
-    char comando[] = "curl.exe --silent --show-error --fail --location --config -";
+    char comando[] =
+        "curl.exe --silent --show-error --fail-with-body --location --config -";
     const BOOL iniciado = CreateProcessA(
         nullptr, comando, nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr,
         nullptr, &inicializacao, &processo);
@@ -607,7 +614,7 @@ bool executarCurl(const string& configuracao, string& saida, string& erro) {
         close(entrada[1]);
         close(saidaPipe[0]);
         close(saidaPipe[1]);
-        execlp("curl", "curl", "--silent", "--show-error", "--fail",
+        execlp("curl", "curl", "--silent", "--show-error", "--fail-with-body",
                "--location", "--config", "-", nullptr);
         _exit(127);
     }
@@ -649,6 +656,11 @@ bool obterCodigoAutorizacao(string& codigo, string& refreshToken,
     if (clientId.empty()) {
         erro = "O aplicativo ainda não foi configurado com um Client ID OAuth "
                "de aplicativo para computador.";
+        return false;
+    }
+    if (clientSecret.empty()) {
+        erro = "O aplicativo ainda não foi configurado com um Client Secret "
+               "OAuth de aplicativo para computador.";
         return false;
     }
     string verifier;
@@ -704,6 +716,7 @@ bool obterCodigoAutorizacao(string& codigo, string& refreshToken,
         linhaCurl("request", "POST") +
         linhaCurl("header", "Content-Type: application/x-www-form-urlencoded") +
         linhaCurl("data-urlencode", "client_id=" + clientId) +
+        linhaCurl("data-urlencode", "client_secret=" + clientSecret) +
         linhaCurl("data-urlencode", "code=" + codigo) +
         linhaCurl("data-urlencode", "code_verifier=" + verifier) +
         linhaCurl("data-urlencode", "grant_type=authorization_code") +
@@ -751,6 +764,7 @@ bool GoogleDrive::obterToken(string& token, string& erro) {
         linhaCurl("request", "POST") +
         linhaCurl("header", "Content-Type: application/x-www-form-urlencoded") +
         linhaCurl("data-urlencode", "client_id=" + clientId) +
+        linhaCurl("data-urlencode", "client_secret=" + clientSecret) +
         linhaCurl("data-urlencode", "refresh_token=" + refreshToken) +
         linhaCurl("data-urlencode", "grant_type=refresh_token") +
         linhaCurl("url", "https://oauth2.googleapis.com/token");

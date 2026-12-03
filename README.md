@@ -177,20 +177,24 @@ usuário autorizar o acesso ao escopo `drive.file`. A autorização é armazenad
 cofre de credenciais do sistema operacional (Secret Service no Linux ou
 Gerenciador de Credenciais do Windows).
 
-O projeto precisa ser compilado com um Client ID OAuth do tipo
-**Aplicativo para computador**, criado pelo desenvolvedor no Google Cloud
-Console. Esse Client ID é configurado uma vez na compilação; cada usuário
-autoriza a própria conta, sem compartilhar senhas ou tokens.
+O projeto precisa ser compilado com o Client ID e o Client Secret OAuth do tipo
+**Aplicativo para computador**, criados pelo desenvolvedor no Google Cloud
+Console. Eles identificam o cliente do aplicativo; cada usuário autoriza a
+própria conta, sem compartilhar senhas ou tokens. Aplicativos desktop são
+clientes públicos: o Client Secret incluído no executável não pode ser tratado
+como segredo confidencial. O fluxo também usa PKCE.
 
 No Linux, instale `secret-tool` e disponibilize um serviço de cofre de
 credenciais compatível com Secret Service. No Windows, o sistema usa o
 Gerenciador de Credenciais. O `curl` deve estar instalado e acessível pelo
 `PATH` nos dois sistemas.
 
-Para configurar o Client ID ao compilar:
+Para configurar as credenciais ao compilar:
 
 ```bash
-cmake -S . -B build -DGOOGLE_DRIVE_CLIENT_ID="seu-client-id"
+cmake -S . -B build \
+  -DGOOGLE_DRIVE_CLIENT_ID="seu-client-id" \
+  -DGOOGLE_DRIVE_CLIENT_SECRET="seu-client-secret"
 cmake --build build
 ```
 
