@@ -13,6 +13,8 @@ option(FTXUI_USE_SYSTEM_PACKAGE
 
 set(GOOGLE_DRIVE_CLIENT_ID "" CACHE STRING
     "Client ID OAuth do tipo Aplicativo para computador")
+set(GOOGLE_DRIVE_CLIENT_SECRET "" CACHE STRING
+    "Client Secret OAuth do tipo Aplicativo para computador")
 
 find_package(OpenSSL REQUIRED COMPONENTS Crypto)
 
@@ -49,7 +51,8 @@ target_compile_features(sistema PRIVATE cxx_std_17)
 set_target_properties(sistema PROPERTIES CXX_EXTENSIONS OFF)
 target_include_directories(sistema PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/codigo")
 target_compile_definitions(sistema PRIVATE
-    "GOOGLE_DRIVE_CLIENT_ID=\"${GOOGLE_DRIVE_CLIENT_ID}\"")
+    "GOOGLE_DRIVE_CLIENT_ID=\"${GOOGLE_DRIVE_CLIENT_ID}\""
+    "GOOGLE_DRIVE_CLIENT_SECRET=\"${GOOGLE_DRIVE_CLIENT_SECRET}\"")
 target_link_libraries(sistema PRIVATE
     ftxui::component ftxui::dom ftxui::screen sqlite3 OpenSSL::Crypto)
 
